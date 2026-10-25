@@ -94,7 +94,7 @@
     <!-- success message -->
     <div v-if="success" class="px-4 mt-6 pb-8 text-center">
       <p class="text-[#C9A96E] text-sm tracking-wider mb-1">Booking confirmed</p>
-      <p class="text-[#5a4e38] text-xs">We'll send you a reminder before your visit</p>
+      <p class="text-[#5a4e38] text-xs">See you soon — you can find this visit in your profile</p>
       <NuxtLink to="/" class="block mt-4 text-xs text-[#444] underline">Back to home</NuxtLink>
     </div>
 

@@ -103,7 +103,8 @@ async function send() {
   try {
     const data = await $fetch<{ reply: string }>('/api/chat', {
       method: 'POST',
-      body: { message: userMessage },
+      // send the whole conversation (minus the greeting) so the assistant keeps context
+      body: { messages: messages.value.slice(1) },
     })
     messages.value.push({ role: 'assistant', content: data.reply })
   } catch {

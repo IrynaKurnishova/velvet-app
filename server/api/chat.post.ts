@@ -1,6 +1,17 @@
 export default defineEventHandler(async (event) => {
-    const body = await readBody(event)
+    const body = await readBody<{ messages?: { role: string; content: string }[] }>(event)
     const config = useRuntimeConfig()
+
+    // Keep only the last 10 user/assistant messages and cap their length,
+    // so a long chat can't blow up token usage or inject a fake system role.
+    const history = (Array.isArray(body?.messages) ? body.messages : [])
+        .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+        .slice(-10)
+        .map(m => ({ role: m.role, content: m.content.slice(0, 1000) }))
+
+    if (!history.length || history[history.length - 1].role !== 'user') {
+        throw createError({ statusCode: 400, statusMessage: 'Last message must be from the user' })
+    }
 
     const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
@@ -16,10 +27,7 @@ export default defineEventHandler(async (event) => {
                     role: 'system',
                     content: `You are a helpful assistant for Velvet — a premium beauty salon and restaurant in Turin, Italy. Answer questions about services, prices, booking, and working hours. Services: Hair styling from €65, Facial care from €80, Full ritual from €140, Massage from €70, Manicure from €40, Pedicure from €50. Working hours: Mon-Sat 9:00-20:00, Sun 10:00-18:00.`
                 },
-                {
-                    role: 'user',
-                    content: body.message
-                }
+                ...history,
             ],
         }),
     })
@@ -27,7 +35,7 @@ export default defineEventHandler(async (event) => {
     const data = await response.json()
 
     if (!data.choices) {
-        throw new Error(data.error?.message || 'Groq API error')
+        throw createError({ statusCode: 502, statusMessage: data.error?.message || 'Groq API error' })
     }
 
     return { reply: data.choices[0].message.content }
