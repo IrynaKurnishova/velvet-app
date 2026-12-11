@@ -81,6 +81,16 @@
       </NuxtLink>
     </div>
 
+    <!-- contact -->
+    <div class="px-4 mt-8 pb-8 text-center">
+      <p class="text-[9px] tracking-[0.16em] text-[#5a4e38] uppercase mb-2">Get in touch</p>
+      <div class="flex flex-col items-center gap-1.5 text-xs text-[#c8b89a]">
+        <a href="tel:+390115550134" class="hover:text-[#C9A96E] transition-colors">+39 011 555 0134</a>
+        <a href="https://wa.me/393455550178" class="hover:text-[#C9A96E] transition-colors">WhatsApp +39 345 555 0178</a>
+        <a href="mailto:hello@velvet-turin.it" class="hover:text-[#C9A96E] transition-colors">hello@velvet-turin.it</a>
+      </div>
+    </div>
+
   </div>
 </template>
 

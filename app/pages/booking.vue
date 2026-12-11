@@ -46,21 +46,22 @@
     <div class="px-4">
       <div class="flex items-center justify-between mb-3">
         <span class="text-[9px] tracking-[0.16em] text-[#5a4e38] uppercase">Select date</span>
-        <span class="text-xs text-[#c8b89a]">July 2026</span>
+        <span class="text-xs text-[#c8b89a]">{{ monthLabel }}</span>
       </div>
       <div class="grid grid-cols-7 gap-1 text-center">
         <div v-for="day in ['Mo','Tu','We','Th','Fr','Sa','Su']" :key="day" class="text-[8px] text-[#5a4e38] py-1">
           {{ day }}
         </div>
-        <div v-for="n in 2" :key="'empty-'+n" />
+        <div v-for="n in leadingBlanks" :key="'empty-'+n" />
         <button
-            v-for="day in 28"
+            v-for="day in daysInMonth"
             :key="day"
+            :disabled="day < todayDate"
             @click="selected.day = day"
             class="text-[10px] py-1.5 rounded-full transition-all"
             :class="selected.day === day
             ? 'bg-[#C9A96E] text-[#0D0D0D] font-medium'
-            : day < 5 ? 'text-[#333]' : 'text-[#c8b89a] hover:text-[#C9A96E]'"
+            : day < todayDate ? 'text-[#333] cursor-default' : 'text-[#c8b89a] hover:text-[#C9A96E]'"
         >
           {{ day }}
         </button>
@@ -135,9 +136,21 @@ const timeSlots = [
   { time: '15:00', taken: false },
 ]
 
+// Calendar is always anchored to the real current month/year instead of a
+// hardcoded date, so it never drifts out of date again.
+const today = new Date()
+const year = today.getFullYear()
+const month = today.getMonth() // 0-indexed
+const todayDate = today.getDate()
+
+const monthLabel = today.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+const daysInMonth = new Date(year, month + 1, 0).getDate()
+// Week starts on Monday: convert JS getDay() (0=Sun..6=Sat) to 0=Mon..6=Sun.
+const leadingBlanks = (new Date(year, month, 1).getDay() + 6) % 7
+
 const selected = reactive({
   specialist: 'Anna',
-  day: 16,
+  day: todayDate,
   time: '11:00',
 })
 
@@ -151,7 +164,7 @@ async function confirmBooking() {
 
   const { error } = await supabase.from('bookings').insert({
     specialist: selected.specialist,
-    booking_date: `2026-07-${String(selected.day).padStart(2, '0')}`,
+    booking_date: `${year}-${String(month + 1).padStart(2, '0')}-${String(selected.day).padStart(2, '0')}`,
     booking_time: selected.time,
     service: selectedService.value,
   })
