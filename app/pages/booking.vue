@@ -175,7 +175,11 @@ function hashString(key: string) {
 }
 
 // Half-hour slots within the selected day's opening hours, with:
-// - a couple of slots deterministically marked as taken per specialist/day
+// - a couple of half-hours deterministically marked "busy" for the chosen
+//   specialist/day — based on specialist + day only, so a master's booked
+//   time doesn't change just because a different service is selected
+// - a start time excluded if the service's full [start, start+duration)
+//   span would overlap one of those busy half-hours, or run past closing
 // - today's already-passed times disabled so you can't book the past
 const timeSlots = computed(() => {
   const dayOfWeek = new Date(year, month, selected.day).getDay()
@@ -184,30 +188,41 @@ const timeSlots = computed(() => {
   const closeMinutes = close * 60
   const duration = serviceDuration.value
 
-  const slots: { time: string; minutes: number }[] = []
+  // Full half-hour grid for the day, independent of the selected service.
+  const dayGrid: number[] = []
   for (let h = open; h < close; h++) {
     for (const m of [0, 30]) {
-      const minutes = h * 60 + m
-      // Last possible start is "closing time minus duration" — a booking
-      // can't start if the service wouldn't finish before closing.
-      if (minutes + duration > closeMinutes) continue
-      slots.push({ time: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`, minutes })
+      dayGrid.push(h * 60 + m)
     }
   }
 
   let seed = hashString(`${selected.specialist}-${selected.day}`)
-  const takenIndexes = new Set<number>()
-  while (takenIndexes.size < Math.min(2, slots.length)) {
+  const busyStarts = new Set<number>()
+  while (busyStarts.size < Math.min(2, dayGrid.length)) {
     seed = (seed * 1103515245 + 12345) >>> 0
-    takenIndexes.add(seed % slots.length)
+    busyStarts.add(dayGrid[seed % dayGrid.length])
   }
 
   const isToday = selected.day === todayDate
 
-  return slots.map((slot, i) => ({
-    time: slot.time,
-    taken: takenIndexes.has(i) || (isToday && slot.minutes <= nowMinutes),
-  }))
+  const slots: { time: string; taken: boolean }[] = []
+  for (const startMinutes of dayGrid) {
+    // Last possible start is "closing time minus duration" — a booking
+    // can't start if the service wouldn't finish before closing.
+    if (startMinutes + duration > closeMinutes) continue
+
+    const overlapsBusy = Array.from(busyStarts).some(
+        busyStart => startMinutes < busyStart + 30 && busyStart < startMinutes + duration
+    )
+    const isPast = isToday && startMinutes <= nowMinutes
+
+    slots.push({
+      time: `${String(Math.floor(startMinutes / 60)).padStart(2, '0')}:${String(startMinutes % 60).padStart(2, '0')}`,
+      taken: overlapsBusy || isPast,
+    })
+  }
+
+  return slots
 })
 
 const loading = ref(false)
