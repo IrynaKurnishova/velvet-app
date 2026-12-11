@@ -24,9 +24,10 @@
             class="max-w-[80%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed"
             :class="msg.role === 'user'
             ? 'bg-[#C9A96E] text-[#0D0D0D]'
-            : 'bg-[#151515] border border-[#1e1e1e] text-[#c8b89a]'"
+            : 'bg-[#151515] border border-[#1e1e1e] text-[#c8b89a] velvet-markdown'"
         >
-          {{ msg.content }}
+          <span v-if="msg.role === 'user'" class="whitespace-pre-wrap">{{ msg.content }}</span>
+          <div v-else v-html="renderMarkdown(msg.content)"></div>
         </div>
       </div>
       <div v-if="loading" class="flex justify-start">
@@ -126,4 +127,91 @@ function scrollToBottom() {
     messagesRef.value.scrollTop = messagesRef.value.scrollHeight
   }
 }
+
+// --- lightweight, dependency-free markdown rendering for assistant replies ---
+// Only supports what the AI assistant actually produces: **bold**, *italic*,
+// "- " bullet lists and line breaks. Everything is HTML-escaped first, so no
+// raw HTML from the model (or a user-influenced prompt) can ever be injected.
+function escapeHtml(str: string) {
+  return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+}
+
+function inlineFormat(text: string) {
+  return text
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/(?<!\*)\*([^*]+?)\*(?!\*)/g, '<em>$1</em>')
+}
+
+function renderMarkdown(content: string) {
+  const lines = escapeHtml(content ?? '').split('\n')
+  let html = ''
+  let inList = false
+
+  const closeList = () => {
+    if (inList) {
+      html += '</ul>'
+      inList = false
+    }
+  }
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim()
+    const listMatch = line.match(/^[-*]\s+(.*)$/)
+
+    if (listMatch) {
+      if (!inList) {
+        html += '<ul>'
+        inList = true
+      }
+      html += `<li>${inlineFormat(listMatch[1])}</li>`
+    } else if (line === '') {
+      closeList()
+    } else {
+      closeList()
+      html += `<p>${inlineFormat(line)}</p>`
+    }
+  }
+  closeList()
+  return html
+}
 </script>
+
+<style scoped>
+.velvet-markdown :deep(p) {
+  margin: 0;
+}
+.velvet-markdown :deep(p + p) {
+  margin-top: 0.5em;
+}
+.velvet-markdown :deep(ul) {
+  margin: 0.4em 0 0;
+  padding-left: 1.1em;
+  list-style: none;
+}
+.velvet-markdown :deep(ul + p),
+.velvet-markdown :deep(p + ul) {
+  margin-top: 0.4em;
+}
+.velvet-markdown :deep(li) {
+  position: relative;
+  padding-left: 0.85em;
+  margin-top: 0.3em;
+}
+.velvet-markdown :deep(li)::before {
+  content: '•';
+  position: absolute;
+  left: 0;
+  color: #C9A96E;
+}
+.velvet-markdown :deep(strong) {
+  color: #F5EDD8;
+  font-weight: 600;
+}
+.velvet-markdown :deep(em) {
+  font-style: italic;
+  color: #e4d6b4;
+}
+</style>
