@@ -127,21 +127,13 @@ const specialists = [
   { name: 'Rita', initials: 'R' },
 ]
 
-const timeSlots = [
-  { time: '10:00', taken: true },
-  { time: '10:30', taken: false },
-  { time: '11:00', taken: false },
-  { time: '12:00', taken: false },
-  { time: '13:30', taken: true },
-  { time: '15:00', taken: false },
-]
-
 // Calendar is always anchored to the real current month/year instead of a
 // hardcoded date, so it never drifts out of date again.
 const today = new Date()
 const year = today.getFullYear()
 const month = today.getMonth() // 0-indexed
 const todayDate = today.getDate()
+const nowMinutes = today.getHours() * 60 + today.getMinutes()
 
 const monthLabel = today.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
 const daysInMonth = new Date(year, month + 1, 0).getDate()
@@ -152,6 +144,50 @@ const selected = reactive({
   specialist: 'Anna',
   day: todayDate,
   time: '11:00',
+})
+
+// Same opening hours as the chat assistant's system prompt: Mon-Sat 9-20, Sun 10-18.
+function businessHours(dayOfWeek: number) {
+  return dayOfWeek === 0 ? { open: 10, close: 18 } : { open: 9, close: 20 }
+}
+
+// Small deterministic hash so "taken" slots differ per specialist/day but
+// stay stable on re-render, instead of being the same for every combination.
+function hashString(key: string) {
+  let h = 0
+  for (let i = 0; i < key.length; i++) {
+    h = (h * 31 + key.charCodeAt(i)) >>> 0
+  }
+  return h
+}
+
+// Half-hour slots within the selected day's opening hours, with:
+// - a couple of slots deterministically marked as taken per specialist/day
+// - today's already-passed times disabled so you can't book the past
+const timeSlots = computed(() => {
+  const dayOfWeek = new Date(year, month, selected.day).getDay()
+  const { open, close } = businessHours(dayOfWeek)
+
+  const slots: { time: string; minutes: number }[] = []
+  for (let h = open; h < close; h++) {
+    for (const m of [0, 30]) {
+      slots.push({ time: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`, minutes: h * 60 + m })
+    }
+  }
+
+  let seed = hashString(`${selected.specialist}-${selected.day}`)
+  const takenIndexes = new Set<number>()
+  while (takenIndexes.size < Math.min(2, slots.length)) {
+    seed = (seed * 1103515245 + 12345) >>> 0
+    takenIndexes.add(seed % slots.length)
+  }
+
+  const isToday = selected.day === todayDate
+
+  return slots.map((slot, i) => ({
+    time: slot.time,
+    taken: takenIndexes.has(i) || (isToday && slot.minutes <= nowMinutes),
+  }))
 })
 
 const loading = ref(false)

@@ -61,5 +61,24 @@ Formatting rules (strict):
         throw createError({ statusCode: 502, statusMessage: data.error?.message || 'Groq API error' })
     }
 
-    return { reply: data.choices[0].message.content }
+    return { reply: normalizeDashes(data.choices[0].message.content) }
 })
+
+// The model doesn't reliably stick to "always use an em dash" on its own, so
+// normalize it ourselves: any standalone " - " or " – " used as an inline
+// separator (surrounded by spaces, mid-line) becomes " — ". The "- " bullet
+// marker at the start of a line is left untouched so the frontend's list
+// parser keeps working.
+function normalizeDashes(text: string) {
+    return text
+        .split('\n')
+        .map(line => {
+            const bulletMatch = line.match(/^(\s*[-*]\s+)(.*)$/)
+            if (bulletMatch) {
+                const [, marker, rest] = bulletMatch
+                return marker + rest.replace(/\s[-\u2013]\s/g, ' \u2014 ')
+            }
+            return line.replace(/\s[-\u2013]\s/g, ' \u2014 ')
+        })
+        .join('\n')
+}
