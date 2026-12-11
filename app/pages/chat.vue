@@ -129,9 +129,10 @@ function scrollToBottom() {
 }
 
 // --- lightweight, dependency-free markdown rendering for assistant replies ---
-// Only supports what the AI assistant actually produces: **bold**, *italic*,
-// "- " bullet lists and line breaks. Everything is HTML-escaped first, so no
-// raw HTML from the model (or a user-influenced prompt) can ever be injected.
+// Supports what the AI assistant produces: **bold**, *italic*, "- " bullet
+// lists, line breaks, and (as a safety net) GFM tables, in case the model
+// ignores the "no tables" instruction in the system prompt. Everything is
+// HTML-escaped first, so no raw HTML from the model can ever be injected.
 function escapeHtml(str: string) {
   return str
       .replace(/&/g, '&amp;')
@@ -143,6 +144,17 @@ function inlineFormat(text: string) {
   return text
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
       .replace(/(?<!\*)\*([^*]+?)\*(?!\*)/g, '<em>$1</em>')
+}
+
+function isTableSeparatorLine(line: string) {
+  return /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$/.test(line)
+}
+
+function parseTableRow(line: string) {
+  let trimmed = line.trim()
+  if (trimmed.startsWith('|')) trimmed = trimmed.slice(1)
+  if (trimmed.endsWith('|')) trimmed = trimmed.slice(0, -1)
+  return trimmed.split('|').map(cell => cell.trim())
 }
 
 function renderMarkdown(content: string) {
@@ -157,8 +169,30 @@ function renderMarkdown(content: string) {
     }
   }
 
-  for (const rawLine of lines) {
-    const line = rawLine.trim()
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim()
+
+    // GFM table: a "| ... |" row followed by a "|---|---|" separator row
+    if (line.includes('|') && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1].trim())) {
+      closeList()
+      const header = parseTableRow(line)
+      let j = i + 2
+      const rows: string[][] = []
+      while (j < lines.length && lines[j].trim().includes('|')) {
+        rows.push(parseTableRow(lines[j]))
+        j++
+      }
+      html += '<div class="velvet-table-wrap"><table><thead><tr>'
+      html += header.map(cell => `<th>${inlineFormat(cell)}</th>`).join('')
+      html += '</tr></thead><tbody>'
+      for (const row of rows) {
+        html += '<tr>' + row.map(cell => `<td>${inlineFormat(cell)}</td>`).join('') + '</tr>'
+      }
+      html += '</tbody></table></div>'
+      i = j - 1
+      continue
+    }
+
     const listMatch = line.match(/^[-*]\s+(.*)$/)
 
     if (listMatch) {
@@ -195,6 +229,11 @@ function renderMarkdown(content: string) {
 .velvet-markdown :deep(p + ul) {
   margin-top: 0.4em;
 }
+.velvet-markdown :deep(ul + p) {
+  /* soft fallback: if the model ever puts a description on its own line
+     instead of inline, keep it visually aligned under the list item above */
+  padding-left: 0.85em;
+}
 .velvet-markdown :deep(li) {
   position: relative;
   padding-left: 0.85em;
@@ -213,5 +252,29 @@ function renderMarkdown(content: string) {
 .velvet-markdown :deep(em) {
   font-style: italic;
   color: #e4d6b4;
+}
+.velvet-markdown :deep(.velvet-table-wrap) {
+  overflow-x: auto;
+  max-width: 100%;
+  margin-top: 0.5em;
+}
+.velvet-markdown :deep(table) {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: inherit;
+}
+.velvet-markdown :deep(th),
+.velvet-markdown :deep(td) {
+  border: 1px solid rgba(201, 169, 110, 0.2);
+  padding: 0.35em 0.6em;
+  text-align: left;
+  white-space: nowrap;
+}
+.velvet-markdown :deep(th) {
+  color: #C9A96E;
+  font-weight: 600;
+}
+.velvet-markdown :deep(td) {
+  color: #c8b89a;
 }
 </style>
