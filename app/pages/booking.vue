@@ -8,7 +8,7 @@
       </NuxtLink>
       <div>
         <p class="text-sm font-serif">Book a visit</p>
-        <p class="text-[9px] tracking-wider text-[#5a4e38]">{{ selectedService }} · 60 min</p>
+        <p class="text-[9px] tracking-wider text-[#5a4e38]">{{ selectedService }} · {{ serviceDuration }} min</p>
       </div>
     </div>
 
@@ -120,6 +120,19 @@ const supabase = useSupabaseClient()
 const route = useRoute()
 const selectedService = ref((route.query.service as string) || 'Hair styling')
 
+// Same catalog as /services and the chat assistant's prompt.
+const SERVICE_DURATIONS: Record<string, number> = {
+  'Hair styling': 60,
+  'Hair coloring': 120,
+  'Facial care': 75,
+  'Anti-age ritual': 90,
+  'Body massage': 60,
+  'Full ritual': 180,
+  'Manicure': 45,
+  'Pedicure': 60,
+}
+const serviceDuration = computed(() => SERVICE_DURATIONS[selectedService.value] ?? 60)
+
 const specialists = [
   { name: 'Anna', initials: 'A' },
   { name: 'Marco', initials: 'M' },
@@ -168,10 +181,17 @@ const timeSlots = computed(() => {
   const dayOfWeek = new Date(year, month, selected.day).getDay()
   const { open, close } = businessHours(dayOfWeek)
 
+  const closeMinutes = close * 60
+  const duration = serviceDuration.value
+
   const slots: { time: string; minutes: number }[] = []
   for (let h = open; h < close; h++) {
     for (const m of [0, 30]) {
-      slots.push({ time: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`, minutes: h * 60 + m })
+      const minutes = h * 60 + m
+      // Last possible start is "closing time minus duration" — a booking
+      // can't start if the service wouldn't finish before closing.
+      if (minutes + duration > closeMinutes) continue
+      slots.push({ time: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`, minutes })
     }
   }
 

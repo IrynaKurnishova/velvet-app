@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
         },
         body: JSON.stringify({
             model: 'openai/gpt-oss-120b',
-            max_tokens: 500,
+            max_tokens: 800,
             messages: [
                 {
                     role: 'system',
@@ -70,7 +70,12 @@ Formatting rules (strict):
 // marker at the start of a line is left untouched so the frontend's list
 // parser keeps working.
 function normalizeDashes(text: string) {
-    return text
+    // The model sometimes types a non-breaking hyphen (U+2011) instead of a
+    // plain "-" — looks identical on screen, but an email address or domain
+    // copied with it in place stops being a valid address/domain.
+    const plainHyphens = text.replace(/\u2011/g, '-')
+
+    return plainHyphens
         .split('\n')
         .map(line => {
             const bulletMatch = line.match(/^(\s*[-*]\s+)(.*)$/)
